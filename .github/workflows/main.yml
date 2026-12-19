@@ -1,10 +1,42 @@
+
+name: Qwen3 4B CPU Inference
+
+on:
+  workflow_dispatch:
+
 jobs:
   inference:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Check resources
+      - name: Install dependencies
         run: |
-          nproc
-          free -h
-          df -h
+          sudo apt-get update
+          sudo apt-get install -y git cmake build-essential curl
+
+      - name: Build llama.cpp
+        run: |
+          git clone https://github.com/ggml-org/llama.cpp
+          cmake -S llama.cpp -B llama.cpp/build \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=ON
+          cmake --build llama.cpp/build \
+            --config Release -j2
+
+      - name: Download Qwen3 4B Q4_K_M
+        run: |
+          mkdir -p models
+          curl -L --fail --retry 3 \
+            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf" \
+            -o models/qwen3-4b-q4km.gguf
+
+      - name: Run model
+        run: |
+          ./llama.cpp/build/bin/llama-cli \
+            -m models/qwen3-4b-q4km.gguf \
+            -c 4096 \
+            -t 4 \
+            -n 256 \
+            --temp 0.7 \
+            -p "Bạn là trợ lý AI. Hãy giới thiệu bản thân bằng tiếng Việt."
