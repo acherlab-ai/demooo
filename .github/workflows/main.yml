@@ -1,0 +1,10 @@
+jobs:
+  inference:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check resources
+        run: |
+          nproc
+          free -h
+          df -h
