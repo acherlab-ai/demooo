@@ -1,0 +1,49 @@
+
+name: Download and Save Qwen3 4B
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  save-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Install Git LFS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-lfs
+          git lfs install
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Enable LFS tracking
+        run: |
+          git lfs track "*.gguf"
+          git add .gitattributes
+
+      - name: Download Qwen3 4B Q4_K_M
+        run: |
+          mkdir -p models
+          curl -L --fail --retry 5 \
+            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf" \
+            -o models/Qwen3-4B-Q4_K_M.gguf
+
+      - name: Commit model
+        run: |
+          git add models/Qwen3-4B-Q4_K_M.gguf .gitattributes
+          git commit -m "Add Qwen3 4B Q4_K_M model" || true
+          git push
