@@ -1,49 +1,74 @@
 
-name: Download and Save Qwen3 4B
+name: NEXGRID - Build and Test Qwen3
 
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  save-model:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          lfs: true
-
-      - name: Install Git LFS
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git-lfs
-          git lfs install
-
-      - name: Configure Git
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Enable LFS tracking
-        run: |
-          git lfs track "*.gguf"
-          git add .gitattributes
+          sudo apt-get install -y \
+            git cmake build-essential curl zip unzip
 
       - name: Download Qwen3 4B Q4_K_M
         run: |
           mkdir -p models
           curl -L --fail --retry 5 \
             "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf" \
-            -o models/Qwen3-4B-Q4_K_M.gguf
+            -o models/qwen3.gguf
 
-      - name: Commit model
+      - name: Build llama.cpp
         run: |
-          git add models/Qwen3-4B-Q4_K_M.gguf .gitattributes
-          git commit -m "Add Qwen3 4B Q4_K_M model" || true
-          git push
+          git clone --depth 1 \
+            https://github.com/ggml-org/llama.cpp
+
+          cmake -S llama.cpp -B llama.cpp/build \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=ON
+
+          cmake --build llama.cpp/build \
+            --config Release -j2
+
+      - name: Compress model and binaries
+        run: |
+          mkdir -p package/bin
+          cp llama.cpp/build/bin/llama-cli package/bin/
+
+          cp models/qwen3.gguf package/
+
+          cd package
+          zip -1 -r ../nexgrid-qwen.zip .
+
+      - name: Extract and verify package
+        run: |
+          mkdir -p extracted
+          unzip -q nexgrid-qwen.zip -d extracted
+
+          test -s extracted/qwen3.gguf
+          test -x extracted/bin/llama-cli
+
+          ls -lh nexgrid-qwen.zip
+          ls -lh extracted/
+
+      - name: Test inference
+        run: |
+          ./extracted/bin/llama-cli \
+            -m extracted/qwen3.gguf \
+            -c 2048 \
+            -t 4 \
+            -n 100 \
+            --temp 0.7 \
+            -p "Xin chào, hãy giới thiệu bản thân bằng tiếng Việt."
+
+      - name: Save reusable build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexgrid-qwen3-package
+          path: nexgrid-qwen.zip
+          retention-days: 30
